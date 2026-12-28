@@ -3,9 +3,8 @@ import { api } from "/scripts/api.js";
 
 const SUBFOLDER = "ref_rack"; // ComfyUI/input/ref_rack
 const MIN_HEIGHT = 360; // three visible rows of thumbnails
-// Settings shown in each mode; the others apply to both.
-const REF_ONLY = ["max_refs", "longest_side", "remove_background", "rmbg_model", "sensitivity", "process_res"];
-const FRAME_ONLY = ["megapixels"];
+// Settings shown in References mode only; the others apply to both.
+const REF_ONLY = ["aspect_ratio", "max_refs", "longest_side", "remove_background", "rmbg_model", "sensitivity", "process_res"];
 const IMAGE_FILE = /\.(png|jpe?g|webp|bmp|gif|tiff?)$/i;
 
 const CSS = `
@@ -15,6 +14,8 @@ const CSS = `
 .sgrack-bar{display:flex;align-items:center;gap:8px;flex:none}
 .sgrack-bar button{padding:4px 10px;border:1px solid #4a4d57;border-radius:4px;background:#2b2d34;color:inherit;font:inherit;cursor:pointer}
 .sgrack-bar button:hover{background:#383b44}
+.sgrack-size{color:#fff}
+.sgrack-size small{margin-left:6px;color:#9498a3;font-size:11px}
 .sgrack-count{margin-left:auto;font-variant-numeric:tabular-nums}
 .sgrack-count.full{color:#ffb454}
 .sgrack-view{position:relative;flex:1;min-height:0}
@@ -70,6 +71,8 @@ function createRack(node, inputName) {
   const bar = el("div", "sgrack-bar");
   const add = el("button", "", "Import");
   add.type = "button";
+  const size = el("span", "sgrack-size");
+  size.title = "Video size sent to width and height";
   const count = el("span", "sgrack-count");
   const grid = el("div", "sgrack-grid");
   const picker = el("input");
@@ -77,7 +80,7 @@ function createRack(node, inputName) {
   picker.accept = "image/*";
   picker.multiple = true;
   picker.style.display = "none";
-  bar.append(add, count);
+  bar.append(add, size, count);
   const view = el("div", "sgrack-view"); // node height does not depend on the number of images
   view.append(grid);
   root.append(bar, view, picker);
@@ -114,6 +117,34 @@ function createRack(node, inputName) {
     count.classList.add("full");
     messageTimer = setTimeout(showCount, 3000);
   }
+  // Asks the server, so the size shown is always the one the run will use.
+  let sizeTimer;
+  let sizeRequest = 0;
+  function showSize() {
+    clearTimeout(sizeTimer);
+    sizeTimer = setTimeout(async () => {
+      const id = ++sizeRequest;
+      const names = ["first_last", "aspect_ratio", "megapixels", "multiple"];
+      const wired = names.some((name) => node.inputs?.find((i) => i.name === name)?.link != null);
+      let result = null;
+      if (!wired) {
+        const body = Object.fromEntries(names.map((name) => [name, node.widgets?.find((w) => w.name === name)?.value]));
+        body.rack = JSON.stringify(items);
+        try {
+          const res = await api.fetchApi("/spacegremlin/image_optimizer/size", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(body),
+          });
+          result = (await res.json()).size;
+        } catch { /* server away: show nothing */ }
+      }
+      if (id !== sizeRequest) return;
+      size.replaceChildren();
+      if (result) size.append(`${result[0]} × ${result[1]}`, el("small", "", `${((result[0] * result[1]) / 1048576).toFixed(2)} MP`));
+    }, 120);
+  }
+
   function changed() {
     render();
     node.graph?.setDirtyCanvas?.(true, true);
@@ -206,6 +237,7 @@ function createRack(node, inputName) {
       grid.append(card);
     }
     showCount();
+    showSize();
   }
 
   async function importFiles(files) {
@@ -279,6 +311,7 @@ function createRack(node, inputName) {
     hideOnZoom: false,
   });
   widget.renderRack = render;
+  widget.showSize = showSize;
   widget.applyLimit = () => {
     let n = 0;
     for (const i of items) if (i.on && ++n > maxRefs()) i.on = false;
@@ -295,6 +328,19 @@ app.registerExtension({
     style.textContent = CSS;
     document.head.append(style);
   },
+  beforeRegisterNodeDef(nodeType, nodeData) {
+    if (nodeData.name !== "SpaceGremlinImageOptimizer") return;
+    // Older workflows: aspect_ratio and duration did not exist, and the video settings came later in the list.
+    const configure = nodeType.prototype.configure;
+    nodeType.prototype.configure = function (info, ...rest) {
+      const v = info?.widgets_values;
+      if (Array.isArray(v) && typeof v[1] === "number") {
+        const [mode, maxRefs, longest, megapixels, multiple, ...others] = v;
+        info = { ...info, widgets_values: [mode, "16:9 (Widescreen)", megapixels, multiple, 5, maxRefs, longest, ...others] };
+      }
+      return configure.call(this, info, ...rest);
+    };
+  },
   getCustomWidgets() {
     return {
       SPACEGREMLIN_IMAGE_RACK: (node, inputName) => ({ widget: createRack(node, inputName) }),
@@ -308,19 +354,23 @@ app.registerExtension({
     function applyMode() {
       const frames = find("first_last").value === true;
       const before = node.computeSize()[1];
-      for (const [names, shown] of [[REF_ONLY, !frames], [FRAME_ONLY, frames]]) {
-        for (const name of names) {
-          const w = find(name);
-          w.hidden = !shown;
-          w.options = { ...w.options, hidden: !shown };
-        }
+      for (const name of REF_ONLY) {
+        const w = find(name);
+        w.hidden = frames;
+        w.options = { ...w.options, hidden: frames };
       }
       const after = node.computeSize()[1];
       node.setSize([node.size[0], Math.max(after, node.size[1] + after - before)]);
       rack.renderRack();
       node.graph?.setDirtyCanvas?.(true, true);
     }
-    for (const [name, action] of [["first_last", applyMode], ["max_refs", () => rack.applyLimit()]]) {
+    for (const [name, action] of [
+      ["first_last", applyMode],
+      ["max_refs", () => rack.applyLimit()],
+      ["aspect_ratio", () => rack.showSize()],
+      ["megapixels", () => rack.showSize()],
+      ["multiple", () => rack.showSize()],
+    ]) {
       const w = find(name);
       const previous = w.callback;
       w.callback = function (...args) {

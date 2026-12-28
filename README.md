@@ -16,7 +16,7 @@ A comprehensive, modular suite of custom nodes designed for **ComfyUI** to optim
 ## 🛠️ Complete Node Reference
 
 ### 🎬 Character Sheet & Prompting
-* **`Sheet Prompt - Custom Shots (SpaceGremlin)`** (`SheetsCustomPrompt`)  
+* **`Sheet Prompt - Dynamic Shots (SpaceGremlin)`** (`SheetsDynamicPrompt`)  
   Generates multi-section prompts (`subject_definitions`, `summary`, `retention_analysis`, `detailed_description`) with live frame timing, shot tags, and optional multilines section overrides.
 * **`Sheets Shot Config (SpaceGremlin)`** (`SpaceGremlinSheetsConfig`)  
   Configures custom shot parameters for multi-angle character reference sheets.
@@ -67,7 +67,7 @@ A comprehensive, modular suite of custom nodes designed for **ComfyUI** to optim
 * **`First Last Optimizer (SpaceGremlin)`** (`FirstLastOptimizer`)  
   Derives the video size from the first image: closest ratio in multiples of a chosen number (32 by default) under a megapixel cap, then a minimal centered crop. Import one or two images directly on the node, drag one onto the other to swap them. Outputs first/last frames, width and height for MiniMax H3 Image to Video.
 * **`Ref + First Last Optimizer (SpaceGremlin)`** (`SpaceGremlinImageOptimizer`)  
-  Both nodes above behind one image rack, with a switch between *References* and *First / Last*. Each mode keeps its own selection. First and Last use the outputs of the first two references. The `is_first_last` output gives the switch position, to drive Switch nodes.
+  Both nodes above behind one image rack, with a switch between *References* and *First / Last*. Each mode keeps its own selection. First and Last use the outputs of the first two references. Also holds the video settings: aspect ratio (References mode, like the Resolution Selector; First / Last takes it from the image), megapixels and duration (in seconds, output as a MiniMax H3 frame count at 24 fps), with the resulting size shown on the node. The `is_first_last` output gives the switch position, to drive Switch nodes.
 * **`Frame Picker & Grid Inspector (SpaceGremlin)`** (`SpaceGremlinFramePicker`)  
   Interactive WebSocket-based UI for selecting frames from a sequence, featuring dynamic range validation (5–7 frames), keyboard shortcuts (`Escape`, `S`), audio cues, and full-screen previewing.
 * **`Image Compare & Select (SpaceGremlin)`** (`ImageCompareSelector`)  
@@ -102,6 +102,8 @@ A comprehensive, modular suite of custom nodes designed for **ComfyUI** to optim
   Generates timecodes and duration tags for video/shot timelines.
 * **`Switch (SpaceGremlin)`** (`SpaceGremlinSwitch`)  
   Two inputs of any type and a boolean. Only the chosen side is computed, so one workflow can hold several modes. An unconnected side outputs nothing.
+* **`Free VRAM (SpaceGremlin)`** (`SpaceGremlinFreeVRAM`)  
+  Passes any type through and clears the graphics memory on the way. Place it right before a step that needs a lot of VRAM, such as a VAE decode or an upscale.
 * **`Bool OR (SpaceGremlin)`** (`SpaceGremlinBoolOR`) / **`Bool AND`** (`SpaceGremlinBoolAND`) / **`Bool XOR`** (`SpaceGremlinBoolXOR`)  
   Standard boolean logic gate nodes.
 * **`Int Compare (SpaceGremlin)`** (`SpaceGremlinIntCompare`)  
@@ -111,18 +113,22 @@ A comprehensive, modular suite of custom nodes designed for **ComfyUI** to optim
 
 ## 📦 Installation
 
-1. Navigate to your ComfyUI custom nodes directory:
+1. Open a terminal in your ComfyUI custom nodes directory:
    ```bash
    cd ComfyUI/custom_nodes/
-
+   ```
 
 2. Clone this repository:
-```bash
-   git clone [https://github.com/SpaceGremlinAI/ComfyUI-SpaceGremlin-Toolkit.git](https://github.com/SpaceGremlinAI/ComfyUI-SpaceGremlin-Toolkit.git)
-```
+   ```bash
+   git clone https://github.com/SpaceGremlinAI/ComfyUI-SpaceGremlin-Toolkit.git
+   ```
 
-3. Restart ComfyUI.
+3. Restart ComfyUI and reload the page with `Ctrl + F5`.
 
+No extra Python package is needed. Background removal in the image optimizers requires [ComfyUI-RMBG](https://github.com/1038lab/ComfyUI-RMBG).
 
-📄 License
+---
+
+## 📄 License
+
 MIT License. Free to use and modify.
