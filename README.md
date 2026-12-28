@@ -45,7 +45,29 @@ A comprehensive, modular suite of custom nodes designed for **ComfyUI** to optim
 
 ---
 
+### 🧩 LoRA
+* **`LoRA Loader (SpaceGremlin)`** (`SpaceGremlinLoraLoader`)  
+  Any number of LoRAs in one node, no settings panel. Each row has the file, trigger words with their separator, the strength, and separate MODEL and CLIP switches (CLIP off by default). Drag rows to reorder. Outputs the model, the clip and the joined triggers.
+
+---
+
+### 🎞️ Video
+* **`Video Output (SpaceGremlin)`** (`SpaceGremlinVideoOutput`)  
+  Saves frames or a VIDEO with sound, using the encoders shipped with ComfyUI (no external ffmpeg).
+  * *Playback*: MP4 in H.264, H.265 or AV1 with AAC sound, NVIDIA or CPU encoding, CRF, VBR or CBR.
+  * *Editing*: ProRes MOV (LT, 422, HQ, 4444) with PCM sound, readable by DaVinci Resolve on Linux.
+  * *Save* writes on every run, *Preview* only shows a quick copy. In both cases **Save this video** writes the last result again with other settings, from the original frames, without generating again.
+  * Any folder, filename tokens (`%date:yyyy-MM-dd%`, `%counter%`, `%width%`, `%height%`, `%fps%`, `%frames%`), never overwrites.
+
+---
+
 ### 🖼️ Interactive Selection & Preview UI
+* **`Ref Image Optimizer (SpaceGremlin)`** (`RefImageOptimizer`)  
+  Reference image rack for MiniMax H3 Ref2V: import, select (up to 9), reorder, and output every image in multiples of a chosen number (32 by default) at its exact ratio. Each image is tagged *Subject* (RMBG cutout, tight crop, white padding) or *Scene* (keeps its background, trimmed inward, no bars). Background removal requires [ComfyUI-RMBG](https://github.com/1038lab/ComfyUI-RMBG).
+* **`First Last Optimizer (SpaceGremlin)`** (`FirstLastOptimizer`)  
+  Derives the video size from the first image: closest ratio in multiples of a chosen number (32 by default) under a megapixel cap, then a minimal centered crop. Import one or two images directly on the node, drag one onto the other to swap them. Outputs first/last frames, width and height for MiniMax H3 Image to Video.
+* **`Ref + First Last Optimizer (SpaceGremlin)`** (`SpaceGremlinImageOptimizer`)  
+  Both nodes above behind one image rack, with a switch between *References* and *First / Last*. Each mode keeps its own selection. First and Last use the outputs of the first two references. The `is_first_last` output gives the switch position, to drive Switch nodes.
 * **`Frame Picker & Grid Inspector (SpaceGremlin)`** (`SpaceGremlinFramePicker`)  
   Interactive WebSocket-based UI for selecting frames from a sequence, featuring dynamic range validation (5–7 frames), keyboard shortcuts (`Escape`, `S`), audio cues, and full-screen previewing.
 * **`Image Compare & Select (SpaceGremlin)`** (`ImageCompareSelector`)  
@@ -78,6 +100,8 @@ A comprehensive, modular suite of custom nodes designed for **ComfyUI** to optim
   Dynamically concatenates multiple text strings.
 * **`Shot Timeline Generator (SpaceGremlin)`** (`ShotTimelineGenerator`)  
   Generates timecodes and duration tags for video/shot timelines.
+* **`Switch (SpaceGremlin)`** (`SpaceGremlinSwitch`)  
+  Two inputs of any type and a boolean. Only the chosen side is computed, so one workflow can hold several modes. An unconnected side outputs nothing.
 * **`Bool OR (SpaceGremlin)`** (`SpaceGremlinBoolOR`) / **`Bool AND`** (`SpaceGremlinBoolAND`) / **`Bool XOR`** (`SpaceGremlinBoolXOR`)  
   Standard boolean logic gate nodes.
 * **`Int Compare (SpaceGremlin)`** (`SpaceGremlinIntCompare`)  

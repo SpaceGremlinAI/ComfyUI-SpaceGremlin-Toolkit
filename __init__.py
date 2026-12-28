@@ -1,4 +1,9 @@
 from .space_gremlin_nodes import NODE_CLASS_MAPPINGS, NODE_DISPLAY_NAME_MAPPINGS
+from . import first_last_optimizer, image_optimizer, lora_loader, ref_image_optimizer, switch, video_output
+
+for _module in (ref_image_optimizer, first_last_optimizer, image_optimizer, video_output, lora_loader, switch):
+    NODE_CLASS_MAPPINGS.update(_module.NODE_CLASS_MAPPINGS)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_module.NODE_DISPLAY_NAME_MAPPINGS)
 
 # Indique à ComfyUI qu'il y a un dossier 'web' à charger pour le JS frontend
 WEB_DIRECTORY = "./web"
