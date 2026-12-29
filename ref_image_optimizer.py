@@ -192,7 +192,7 @@ class RefImageOptimizer:
         rgba = out[0].cpu()
         if rgba.shape[-1] != 4:
             raise RuntimeError("Ref Image Optimizer: RMBG did not return an alpha channel.")
-        return crop_alpha(rgba)
+        return (crop_alpha(rgba) * 255.0).round().to(torch.uint8)  # 4 times less RAM while cached
 
     def run(self, max_refs, longest_side, multiple, method, remove_background,
             rmbg_model, sensitivity, process_res, rack):
@@ -217,7 +217,7 @@ class RefImageOptimizer:
             cache.popitem(last=False)
 
         tensors = [
-            on_white(fit_subject(cutouts[path], longest_side, multiple, method)) if subject
+            on_white(fit_subject(cutouts[path].float() / 255.0, longest_side, multiple, method)) if subject
             else to_tensor(fit_scene(load_image(path), longest_side, multiple, method))
             for path, subject in refs
         ]

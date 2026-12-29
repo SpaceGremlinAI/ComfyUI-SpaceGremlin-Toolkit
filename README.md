@@ -100,10 +100,12 @@ A comprehensive, modular suite of custom nodes designed for **ComfyUI** to optim
   Dynamically concatenates multiple text strings.
 * **`Shot Timeline Generator (SpaceGremlin)`** (`ShotTimelineGenerator`)  
   Generates timecodes and duration tags for video/shot timelines.
+* **`Dual Prompt FL2VA / REF2VA (SpaceGremlin)`** (`SpaceGremlinDualPrompt`)  
+  Two clearly labelled text areas, one prompt per mode. The `is_first_last` input (from Ref + First Last Optimizer) picks the one to output.
 * **`Switch (SpaceGremlin)`** (`SpaceGremlinSwitch`)  
   Two inputs of any type and a boolean. Only the chosen side is computed, so one workflow can hold several modes. An unconnected side outputs nothing.
 * **`Free VRAM (SpaceGremlin)`** (`SpaceGremlinFreeVRAM`)  
-  Passes any type through and clears the graphics memory on the way. Place it right before a step that needs a lot of VRAM, such as a VAE decode or an upscale.
+  Passes any type through and clears the graphics memory on the way. Place it right before a step that needs a lot of VRAM, such as a VAE decode or an upscale. `free_ram_after_run` also empties the RAM (models and cached results) once the run is finished.
 * **`Bool OR (SpaceGremlin)`** (`SpaceGremlinBoolOR`) / **`Bool AND`** (`SpaceGremlinBoolAND`) / **`Bool XOR`** (`SpaceGremlinBoolXOR`)  
   Standard boolean logic gate nodes.
 * **`Int Compare (SpaceGremlin)`** (`SpaceGremlinIntCompare`)  

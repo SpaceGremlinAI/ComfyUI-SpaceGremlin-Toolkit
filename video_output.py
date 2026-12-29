@@ -4,7 +4,7 @@
 - Editing: MOV ProRes + PCM, readable by DaVinci Resolve on Linux.
 
 Save writes the file on every run, Preview only makes a quick H.264 copy. Either way the original frames of
-the last run stay in memory, and the "Save this video" button encodes them again as often as needed, with the
+the last run are kept in ComfyUI's temp folder (on disk, not in RAM), and the "Save this video" button encodes them again as often as needed, with the
 settings shown on the node at that moment.
 
 Encoding goes through PyAV, which ships with ComfyUI: no external ffmpeg needed.
@@ -182,6 +182,44 @@ def audio_chunks(audio, duration, sample_format):
             yield out.pts / AUDIO_RATE, out
 
 
+class LiveFrames:
+    """Frames as they come from the workflow (float, 0 to 1)."""
+
+    def __init__(self, images):
+        self.images, self.shape = images, tuple(images.shape)
+
+    def read(self, index):
+        """One frame as 16-bit integers."""
+        frame = self.images[index].detach().cpu().float().numpy()
+        return (frame.clip(0, 1) * 65535.0).round().astype(np.uint16)
+
+
+class DiskFrames:
+    """The same frames in 16 bits in a temporary file: 10 seconds would take 3 GB of RAM otherwise."""
+
+    def __init__(self, frames):
+        folder = os.path.join(folder_paths.get_temp_directory(), "video_output")
+        os.makedirs(folder, exist_ok=True)
+        self.path, self.shape = os.path.join(folder, f"frames_{uuid.uuid4().hex}.raw"), frames.shape
+        try:
+            with open(self.path, "wb") as f:
+                for index in range(self.shape[0]):
+                    frames.read(index).tofile(f)
+        except BaseException:
+            self.close()
+            raise
+
+    def read(self, index):
+        size = int(np.prod(self.shape[1:]))
+        return np.fromfile(self.path, np.uint16, size, offset=index * size * 2).reshape(self.shape[1:])
+
+    def close(self):
+        try:
+            os.remove(self.path)
+        except OSError:
+            pass  # already gone, or still being read: ComfyUI empties its temp folder on restart
+
+
 def encode(path, images, rate, audio, encoder, pix_fmt, options, tag=None, metadata=None, on_frame=None):
     count, height, width, _ = images.shape
     # 4:2:0 and 4:2:2 need even sizes: at most one row and one column are dropped.
@@ -189,7 +227,6 @@ def encode(path, images, rate, audio, encoder, pix_fmt, options, tag=None, metad
     alpha = pix_fmt.startswith("yuva")
     deep = "10le" in pix_fmt
     source = ("rgba64le" if alpha else "rgb48le") if deep else "rgb24"
-    peak, dtype = (65535.0, np.uint16) if deep else (255.0, np.uint8)
     editing = encoder == "prores_ks"
 
     container_options = {"movflags": "use_metadata_tags" + ("" if editing else "+faststart")}
@@ -216,8 +253,9 @@ def encode(path, images, rate, audio, encoder, pix_fmt, options, tag=None, metad
             pending = next(chunks, None)
 
         for index in range(count):
-            picture = images[index, :height, :width, :4 if alpha else 3].detach().cpu().float().numpy()
-            picture = (picture.clip(0, 1) * peak).round().astype(dtype)
+            picture = images.read(index)[:height, :width, :4 if alpha else 3]
+            if not deep:
+                picture = ((picture.astype(np.uint32) + 128) // 257).astype(np.uint8)
             frame = av.VideoFrame.from_ndarray(np.ascontiguousarray(picture), format=source)
             frame = frame.reformat(format=pix_fmt, dst_colorspace="ITU709", dst_color_range="MPEG")
             frame.pts, frame.time_base = index, 1 / rate
@@ -247,7 +285,7 @@ def write(path, *encode_args, **encode_kwargs):
 # ---------------------------------------------------------------- the clip
 
 class Clip:
-    """Decoded frames, sound and workflow: everything needed to write the file, now or later."""
+    """Frames, sound and workflow: everything needed to write the file, now or later."""
 
     def __init__(self, images, rate, audio, workflow):
         self.images, self.rate, self.audio, self.workflow = images, rate, audio, workflow
@@ -287,9 +325,15 @@ class Clip:
         return path
 
 
-# Last clip of each node, for "Save this video". Kept small: frames are heavy.
+# Last clip of each node, for "Save this video". Kept small: each one is a large temporary file.
 WAITING = OrderedDict()
 WAITING_MAX = 2
+
+
+def forget(node_id):
+    _, clip = WAITING.pop(node_id, (None, None))
+    if clip is not None:
+        clip.images.close()
 
 
 def saved_text(path, note):
@@ -365,11 +409,18 @@ class VideoOutput:
                 workflow["prompt"] = json.dumps(prompt)
             workflow.update({key: json.dumps(value) for key, value in (extra_pnginfo or {}).items()})
 
-        clip, token = Clip(images, rate, audio, workflow), uuid.uuid4().hex
-        WAITING.pop(unique_id, None)
-        WAITING[unique_id] = (token, clip)
-        while len(WAITING) > WAITING_MAX:
-            WAITING.popitem(last=False)
+        forget(unique_id)
+        frames, token = LiveFrames(images), None
+        try:
+            frames = DiskFrames(frames)
+            token = uuid.uuid4().hex
+        except OSError as e:
+            logging.warning("[SpaceGremlin] Video Output: no room to keep the frames, Save this video is off: %s", e)
+        clip = Clip(frames, rate, audio, workflow)
+        if token:
+            WAITING[unique_id] = (token, clip)
+            while len(WAITING) > WAITING_MAX:
+                forget(next(iter(WAITING)))
         bar = comfy.utils.ProgressBar(images.shape[0])
 
         def on_frame():
@@ -396,7 +447,7 @@ async def save_waiting(request):
     data = await request.json()
     clip = next((clip for token, clip in WAITING.values() if token == data.get("token")), None)
     if clip is None:
-        return web.json_response({"error": "This video is no longer in memory. Run the workflow again."}, status=404)
+        return web.json_response({"error": "This video is no longer available. Run the workflow again."}, status=404)
     try:
         settings = {name: data["settings"][name] for name in SETTINGS}
         path, _, note = await asyncio.to_thread(clip.save, None, **settings)
